@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>POC: Bus Crowd Information</title>
+
+  <style>
+    /* Background and general body styles matching index.html */
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      max-width: 760px;
+      margin: 40px auto 60px auto;
+      padding: 22px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+      background-image: linear-gradient(135deg, #e9f8ff 0%, #c1e3ff 100%);
+      color: #222;
+      position: relative;
+      user-select: none;
+      min-height: 500px;
+    }
+
+    h1 {
+      text-align: center;
+      color: #0b63c6;
+      margin-bottom: 24px;
+      font-weight: 700;
+      font-size: 24px;
+    }
+
+    /* Back button */
+    #backBtn {
+      position: fixed;
+      top: 15px;
+      left: 15px;
+      background-color: #6c757d;
+      color: white;
+      padding: 10px 18px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.3s ease;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+      z-index: 1000;
+    }
+    #backBtn:hover {
+      background-color: #5a6268;
+    }
+
+    /* Know Your Crowd button */
+    #showCrowdBtn {
+      background-color: #28a745;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 28px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 18px;
+      display: block;
+      margin: 0 auto 32px auto;
+      transition: background-color 0.3s ease;
+      max-width: 220px;
+      text-align: center;
+      user-select: none;
+    }
+    #showCrowdBtn:hover {
+      background-color: #1e7e34;
+    }
+
+    /* Container for crowd data */
+    #crowdData {
+      background: #f7f9fc;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 18px rgba(11, 99, 198, 0.1);
+      display: none;
+    }
+
+    h2 {
+      color: #0b3d91;
+      font-weight: 700;
+      margin-top: 0;
+      margin-bottom: 14px;
+      font-size: 20px;
+    }
+
+    /* Summary text */
+    .summary {
+      font-weight: 700;
+      color: #054a85;
+      margin-bottom: 18px;
+      font-size: 18px;
+      text-align: center;
+    }
+
+    /* Gender label styling */
+    .gender-label {
+      font-weight: 700;
+      color: #0b3d91;
+      margin-top: 24px;
+      margin-bottom: 8px;
+      font-size: 18px;
+      border-bottom: 2px solid #0b63c6;
+      padding-bottom: 4px;
+    }
+
+    /* Table styling consistent with index style */
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0 10px; /* vertical space between rows */
+      box-sizing: border-box;
+    }
+
+    th, td {
+      padding: 10px 16px;
+      text-align: left;
+      font-size: 15px;
+      color: #0b3d91;
+      vertical-align: middle;
+      box-sizing: border-box;
+    }
+
+    th {
+      background-color: #d7e7fc;
+      font-weight: 700;
+      border-top-left-radius: 12px;
+      border-top-right-radius: 12px;
+      color: #054a85;
+      user-select: none;
+    }
+
+    tbody tr {
+      background: #f9fbfe;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      border-radius: 12px;
+      transition: background-color 0.2s ease;
+      cursor: default;
+    }
+    tbody tr:hover {
+      background-color: #e4f0ff;
+    }
+
+    /* Limited width & text overflow handling for Boarded At and Destination columns */
+    th.boarded-at, td.boarded-at, 
+    th.destination, td.destination {
+      max-width: 140px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: help; /* Show tooltip cursor */
+      vertical-align: middle;
+    }
+
+    /* Tooltip styling */
+    td.boarded-at[title], td.destination[title] {
+      position: relative;
+    }
+    td.boarded-at[title]:hover::after,
+    td.destination[title]:hover::after {
+      content: attr(title);
+      position: absolute;
+      left: 0;
+      top: 130%;
+      background: rgba(11, 99, 198, 0.95);
+      color: #f0f8ff;
+      padding: 6px 10px;
+      border-radius: 8px;
+      white-space: normal;
+      font-size: 13px;
+      z-index: 9999;
+      width: max-content;
+      max-width: 200px;
+      box-shadow: 0 3px 10px rgba(11, 99, 198, 0.5);
+    }
+
+  </style>
+</head>
+<body>
+
+  <button id="backBtn" type="button" aria-label="Go back">← Back</button>
+
+  <h1>Bus Crowd Information (POC)</h1>
+
+  <button id="showCrowdBtn" aria-expanded="false" aria-controls="crowdData">Know Your Crowd</button>
+
+  <section id="crowdData" aria-live="polite" aria-relevant="additions">
+    <!-- Content populated dynamically -->
+  </section>
+
+  <script>
+    // Back button handler
+    document.getElementById('backBtn').addEventListener('click', () => {
+      history.back();
+    });
+
+    // Mock ETM data — list of passengers with gender, boarding stop, destination
+    const passengers = [
+      {id: 1, gender: 'Male', boardedAt: 'Erode Central Bus Stand, Erode', destination: 'Salem Bus Terminal'},
+      {id: 2, gender: 'Female', boardedAt: 'Perundurai Bus Stop', destination: 'Salem Bus Terminal'},
+      {id: 3, gender: 'Female', boardedAt: 'Erode Central Bus Stand, Erode', destination: 'Namakkal Town Bus Stop'},
+      {id: 4, gender: 'Male', boardedAt: 'Namakkal Bustand', destination: 'Trichy Main Stand'},
+      {id: 5, gender: 'Male', boardedAt: 'Salem Bus Terminal', destination: 'Trichy Main Stand'},
+      {id: 6, gender: 'Female', boardedAt: 'Erode Central Bus Stand, Erode', destination: 'Salem Bus Terminal'},
+      {id: 7, gender: 'Male', boardedAt: 'Perundurai Bus Stop', destination: 'Namakkal Town Bus Stop'},
+      {id: 8, gender: 'Female', boardedAt: 'Salem Bus Terminal', destination: 'Namakkal Town Bus Stop'},
+      {id: 9, gender: 'Male', boardedAt: 'Gobichettipalayam, Erode District', destination: 'Erode Central Bus Stand, Erode'},
+      {id: 10, gender: 'Female', boardedAt: 'Erode Central Bus Stand, Erode', destination: 'Trichy Main Stand'},
+    ];
+
+    // Group passengers by gender
+    function groupByGender(data) {
+      return data.reduce((acc, passenger) => {
+        if (!acc[passenger.gender]) acc[passenger.gender] = [];
+        acc[passenger.gender].push(passenger);
+        return acc;
+      }, {});
+    }
+
+    // Build a table of passengers info with tooltips for truncated text
+    function buildTable(passengerList) {
+      let tableHTML = '<table><thead><tr>';
+      tableHTML += '<th>ID</th>';
+      tableHTML += '<th class="boarded-at">Boarded At</th>';
+      tableHTML += '<th class="destination">Destination</th>';
+      tableHTML += '</tr></thead><tbody>';
+
+      passengerList.forEach(p => {
+        tableHTML += `<tr>`;
+        tableHTML += `<td>${p.id}</td>`;
+        // Add title attribute for tooltip, content compressed using trim; can be lengthy
+        tableHTML += `<td class="boarded-at" title="${p.boardedAt}">${p.boardedAt}</td>`;
+        tableHTML += `<td class="destination" title="${p.destination}">${p.destination}</td>`;
+        tableHTML += `</tr>`;
+      });
+
+      tableHTML += '</tbody></table>';
+      return tableHTML;
+    }
+
+    // Render crowd information to the container
+    function renderCrowdData() {
+      const container = document.getElementById('crowdData');
+      const grouped = groupByGender(passengers);
+
+      let html = '';
+
+      const totalMale = grouped['Male'] ? grouped['Male'].length : 0;
+      const totalFemale = grouped['Female'] ? grouped['Female'].length : 0;
+
+      html += `<div class="summary">Total Passengers: ${passengers.length}  (Male: ${totalMale}, Female: ${totalFemale})</div>`;
+
+      if (grouped['Male']) {
+        html += '<div class="gender-label">Male Passengers</div>';
+        html += buildTable(grouped['Male']);
+      }
+
+      if (grouped['Female']) {
+        html += '<div class="gender-label">Female Passengers</div>';
+        html += buildTable(grouped['Female']);
+      }
+
+      container.innerHTML = html;
+    }
+
+    // Toggle crowd info on button click
+    const btn = document.getElementById('showCrowdBtn');
+    const crowdSection = document.getElementById('crowdData');
+
+    btn.addEventListener('click', () => {
+      if (crowdSection.style.display === 'none' || crowdSection.style.display === '') {
+        renderCrowdData();
+        crowdSection.style.display = 'block';
+        btn.setAttribute('aria-expanded', 'true');
+        btn.textContent = 'Hide Crowd Info';
+      } else {
+        crowdSection.style.display = 'none';
+        btn.setAttribute('aria-expanded', 'false');
+        btn.textContent = 'Know Your Crowd';
+      }
+    });
+  </script>
+
+</body>
+</html>

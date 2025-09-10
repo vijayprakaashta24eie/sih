@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bus Tracking Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+
+    #map {
+      height: 100vh;
+      width: 100vw;
+      display: block;
+      z-index: 0;
+    }
+
+    #controls {
+      position: absolute;
+      bottom: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(248, 249, 250, 0.9);
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      padding: 12px 24px;
+      border-radius: 12px;
+      user-select: none;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 90vw;
+      white-space: nowrap;
+    }
+
+    button {
+      font-size: 16px;
+      font-weight: 600;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      color: white;
+      background-color: #007bff;
+      transition: background-color 0.3s ease;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    button:disabled {
+      background-color: #a3c8ff;
+      cursor: not-allowed;
+    }
+
+    button:hover:not(:disabled) {
+      background-color: #0056b3;
+    }
+
+    #info {
+      font-weight: bold;
+      color: #333;
+      white-space: nowrap;
+      user-select: none;
+      max-width: 60vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #backBtn {
+      position: fixed;
+      top: 15px;
+      left: 15px;
+      z-index: 1100;
+      background-color: #6c757d;
+      color: white;
+      padding: 10px 18px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.3s ease;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    #backBtn:hover {
+      background-color: #5a6268;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Back Button -->
+  <button id="backBtn" type="button" aria-label="Go back" title="Go back">← Back</button>
+
+  <div id="map" aria-label="Map showing bus route and bus position"></div>
+
+  <div id="controls" role="region" aria-live="polite" aria-atomic="true">
+    <button id="startBtn" aria-pressed="false">Start Tracking</button>
+    <button id="stopBtn" disabled aria-pressed="false">Stop Tracking</button>
+    <div id="info">Click "Start Tracking" to begin bus movement. Speed: 10.8 km/h</div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    // Back button event
+    document.getElementById('backBtn').addEventListener('click', () => {
+      history.back();
+    });
+
+    // Parse URL parameters
+    function getQueryParams() {
+      const params = {};
+      window.location.search.substring(1).split('&').forEach(pair => {
+        const [key, value] = pair.split('=');
+        if (key && value) {
+          params[decodeURIComponent(key)] = decodeURIComponent(value);
+        }
+      });
+      return params;
+    }
+
+    // Format seconds as “X hr Y min”
+    function formatSecondsAsHrsMins(seconds) {
+      if (seconds <= 0) return "0 hr 0 min";
+      const hrs = Math.floor(seconds / 3600);
+      const mins = Math.ceil((seconds % 3600) / 60);
+      return `${hrs} hr ${mins} min`;
+    }
+
+    // Get coordinates and names from URL params or defaults
+    const params = getQueryParams();
+    const startLat = parseFloat(params.fromLat) || 11.3410;
+    const startLng = parseFloat(params.fromLng) || 77.7172;
+    const destLat = parseFloat(params.toLat) || 11.0669;
+    const destLng = parseFloat(params.toLng) || 78.1500;
+    const startName = params.fromName || "Start";
+    const destName = params.toName || "Destination";
+
+    const startCoord = [startLat, startLng];
+    const destCoord = [destLat, destLng];
+
+    // Initialize Leaflet map
+    const centerLat = (startLat + destLat) / 2;
+    const centerLng = (startLng + destLng) / 2;
+    const map = L.map('map').setView([centerLat, centerLng], 12);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 18,
+    }).addTo(map);
+
+    // Define icons
+    const busIcon = L.icon({
+      iconUrl: 'https://img.icons8.com/color/48/000000/bus.png',
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
+    });
+
+    const startIcon = L.icon({
+      iconUrl: 'https://img.icons8.com/ios-filled/32/00b33c/marker.png',
+      iconSize: [25, 41],
+      iconAnchor: [12, 41],
+    });
+
+    const destIcon = L.icon({
+      iconUrl: 'https://img.icons8.com/ios-filled/32/b80000/marker.png',
+      iconSize: [25, 41],
+      iconAnchor: [12, 41],
+    });
+
+    // Markers
+    const startMarker = L.marker(startCoord, { icon: startIcon }).addTo(map)
+      .bindPopup(`Start: ${startName}`).openPopup();
+    const destMarker = L.marker(destCoord, { icon: destIcon }).addTo(map)
+      .bindPopup(`Destination: ${destName}`);
+
+    // Curved route with waypoints
+    const routeCoords = [
+      startCoord,
+      [(startLat + destLat) / 2 + 0.03, (startLng + destLng) / 2 - 0.03],
+      [(startLat + destLat) / 2 + 0.015, (startLng + destLng) / 2 + 0.02],
+      [(startLat + destLat) / 2 - 0.02, (startLng + destLng) / 2 + 0.03],
+      destCoord
+    ];
+
+    const routeLine = L.polyline(routeCoords, {
+      color: 'blue',
+      weight: 5,
+      smoothFactor: 1
+    }).addTo(map);
+
+    map.fitBounds(routeLine.getBounds().pad(0.5));
+
+    // Compute total distance in meters
+    let totalDistanceMeters = 0;
+    for (let i = 0; i < routeCoords.length - 1; i++) {
+      totalDistanceMeters += map.distance(routeCoords[i], routeCoords[i + 1]);
+    }
+
+    const averageSpeed = 3; // meters per second (~10.8 km/h)
+
+    let busMarker = L.marker(startCoord, { icon: busIcon }).addTo(map);
+
+    let segmentIndex = 0;
+    let progress = 0;
+    let animationId = null;
+
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const infoEl = document.getElementById('info');
+
+    function lerpLatLng(start, end, t) {
+      return [
+        start[0] + (end[0] - start[0]) * t,
+        start[1] + (end[1] - start[1]) * t
+      ];
+    }
+
+    function remainingDistance(segment, progress) {
+      let dist = map.distance(lerpLatLng(routeCoords[segment], routeCoords[segment + 1], progress), routeCoords[segment + 1]);
+      for (let i = segment + 1; i < routeCoords.length - 1; i++) {
+        dist += map.distance(routeCoords[i], routeCoords[i + 1]);
+      }
+      return dist;
+    }
+
+    function updateInfo() {
+      const remaining = remainingDistance(segmentIndex, progress);
+      const remainingTimeSec = remaining / averageSpeed;
+      infoEl.textContent = `Click "Start Tracking" to begin bus movement. Speed: 10.8 km/h | Remaining: ${formatSecondsAsHrsMins(remainingTimeSec)}`;
+    }
+
+    function animateBus() {
+      progress += 0.005;
+
+      if (progress > 1) {
+        progress = 0;
+        segmentIndex++;
+      }
+
+      if (segmentIndex >= routeCoords.length - 1) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        infoEl.textContent = 'Bus has reached the destination.';
+        return;
+      }
+
+      const currentPos = lerpLatLng(routeCoords[segmentIndex], routeCoords[segmentIndex + 1], progress);
+      busMarker.setLatLng(currentPos);
+      updateInfo();
+
+      animationId = requestAnimationFrame(animateBus);
+    }
+
+    startBtn.addEventListener('click', () => {
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      if (!animationId) {
+        animateBus();
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+      }
+    });
+
+    updateInfo();
+  </script>
+</body>
+
+</html>
